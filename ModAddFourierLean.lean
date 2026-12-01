@@ -2,3 +2,4 @@
 -- Import modules here that should be built as part of the library.
 import ModAddFourierLean.Common
 import ModAddFourierLean.Tier1
+import ModAddFourierLean.Tier2a

@@ -2,7 +2,7 @@
 
 This note outlines three candidate circuit-level perturbations for `Tier2.lean`, extending the idealized uniform Fourier modular-addition circuit from `Tier1.lean` toward the mechanistic structures studied in Nanda et al. (*Progress measures for grokking via mechanistic interpretability*, ICLR 2023).
 
-## 1. Weighted Frequency Amplitudes
+## 1. Weighted Frequency Amplitudes (Tier2a)
 
 ### Mathematical Setup
 
@@ -22,7 +22,7 @@ In trained modular-addition transformers, key frequencies carry different Fourie
 * **Counterexample / Boundary:** If any $w_k \le 0$ (or if a dominant frequency is non-coprime to $p$), constructive interference at $a + b$ can flatten or invert.
 * **Quantitative Margin:** Bound a surviving margin $\gamma_w > 0$ in terms of $\min_{k \in K} w_k$ and the Tier 1 phase gap.
 
-## 2. Sub-Basis / Frequency Ablation
+## 2. Sub-Basis / Frequency Ablation (Tier2b)
 
 ### Mathematical Setup
 
@@ -42,7 +42,7 @@ Parallels **restricted loss** (retaining only a subset $S$ of frequencies) and *
 * **Margin Drop Bound:** Bound the worst-case gap change between $K$ and $S$ by at most $2\vert{}K \setminus S\vert{}$, quantifying how much perturbation budget is lost per ablated frequency.
 * **Complete Collapse:** Strict margin breaks on the noiseless model only when $S = \emptyset$ (all coprime frequencies ablated) or when the surviving frequencies are non-coprime to $p$.
 
-## 3. Off-Frequency / Non-Coprime Leakage
+## 3. Off-Frequency / Non-Coprime Leakage (Tier2c)
 
 ### Mathematical Setup
 
