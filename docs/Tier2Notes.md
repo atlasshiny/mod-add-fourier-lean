@@ -1,0 +1,3 @@
+## Exact paper mechanics vs. simplified ```fourierLogit```
+
+In Nanda et al., the network computes terms involving $\cos(w_k(a + b - c))$ via embeddings, attention/MLP layers, and unembedding matrices ($W_E$, $W_L$), and key frequencies are empirical frequencies found in a trained model (such as on $p = 113$). ```fourierLogit``` is a clean mathematical abstraction of the constructive-interference term, not a full model of $W_E$ and $W_L$.
