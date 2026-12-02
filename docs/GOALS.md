@@ -43,6 +43,6 @@ The project is organized into progressive tiers so that core algebraic/trigonome
 - [x] Initialize mod-add-fourier-lean` and verify `lake exe cache get` and `lake build`.
 - [x] Add `scripts/check_axioms.lean` and a CI/build check to audit `#print axioms` and `sorry` usage.
 - [x] Complete Tier 1 proofs and record lessons learned on `ZMod` / `ℝ` coercions and `Mathlib` trig tactics.
-- [ ] Complete Tier 2 bounded-perturbation margin proofs.
-- [ ] Scope and complete Tier 3 weight/verification integration.
+- [x] Complete Tier 2 bounded-perturbation margin proofs.
 - [ ] Synthesize findings, edge cases, and formalization insights into a concise technical write-up or workshop paper draft.
+- [ ] Scope and complete Tier 3 weight/verification integration AFTER.
