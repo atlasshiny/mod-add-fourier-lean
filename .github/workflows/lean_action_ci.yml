@@ -17,8 +17,6 @@ jobs:
 
       - name: Install Elan & Lean
         uses: leanprover/lean-action@v1
-        with:
-          # lean-action handles installing elan and lean according to lean-toolchain
 
       - name: Build project
         run: lake build
