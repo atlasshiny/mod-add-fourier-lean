@@ -8,6 +8,7 @@ import Mathlib.Tactic.Ring
 import ModAddFourierLean.Common
 import ModAddFourierLean.Tier1
 import ModAddFourierLean.Tier2a
+import ModAddFourierLean.Tier3
 
 open scoped BigOperators
 
@@ -103,6 +104,89 @@ theorem signedWeightedLogit_hasStrictMargin_iff
     have hpos := h _ hmem
     have hgap := signedWeightedLogit_gap_eq_sum p K w a b c
     linarith
+
+/-- For strictly positive weights on active frequencies `K`, strict margin holds
+    if and only if the modulus and `K` are jointly coprime. -/
+theorem signedWeightedLogit_hasStrictMargin_iff_of_pos
+    (p : ℕ) [Fact (0 < p)] (K : Finset ℕ) (w : ℕ → ℝ)
+    (hw : ∀ k ∈ K, 0 < w k) :
+    HasStrictMargin (signedWeightedLogit p K w) ↔ Tier3.jointGcd p K = 1 := by
+  classical
+  rw [signedWeightedLogit_hasStrictMargin_iff]
+  constructor
+  · intro hmargin
+    by_contra hne
+    let g := Tier3.jointGcd p K
+    have hg_dvd_p : g ∣ p := Nat.gcd_dvd_left _ _
+    have hg_dvd_G : g ∣ K.gcd id := Nat.gcd_dvd_right _ _
+    have hg_dvd_k : ∀ k ∈ K, g ∣ k := by
+      intro k hk
+      exact hg_dvd_G.trans (Finset.gcd_dvd hk)
+    have hp : 0 < p := Fact.out
+    have hg_pos : 0 < g := Nat.pos_of_dvd_of_pos hg_dvd_p (Fact.out : 0 < p)
+    have hg_ne1 : g ≠ 1 := by simpa [g] using hne
+    have hg_gt1 : 1 < g :=
+      lt_of_le_of_ne (Nat.succ_le_of_lt hg_pos) (Ne.symm hg_ne1)
+    let q := p / g
+    have hgq : g * q = p := by
+      dsimp [q]
+      exact Nat.mul_div_cancel' hg_dvd_p
+    have hq_pos : 0 < q := by
+      by_contra h
+      have hq0 : q = 0 := Nat.eq_zero_of_not_pos h
+      rw [hq0, mul_zero] at hgq
+      omega
+    have hq_lt : q < p := by
+      rw [← hgq]
+      simpa using Nat.mul_lt_mul_of_pos_right hg_gt1 hq_pos
+    have hq_mem : q ∈ Finset.Icc 1 (p - 1) := by
+      exact Finset.mem_Icc.mpr ⟨hq_pos, by omega⟩
+    have hcos : ∀ k ∈ K, Real.cos (freqAngle p k * (q : ℝ)) = 1 := by
+      intro k hk
+      obtain ⟨m, rfl⟩ := hg_dvd_k k hk
+      have harg : freqAngle p (g * m) * (q : ℝ) =
+          (m : ℝ) * (2 * Real.pi) := by
+        unfold freqAngle
+        rw [← hgq]
+        have hgR : (g : ℝ) ≠ 0 := by exact_mod_cast (ne_of_gt hg_pos)
+        have hqR : (q : ℝ) ≠ 0 := by exact_mod_cast (ne_of_gt hq_pos)
+        push_cast
+        field_simp [hgR, hqR]
+      rw [harg, Real.cos_nat_mul_two_pi]
+    have hzero :
+        (∑ k ∈ K, w k * (1 - Real.cos (freqAngle p k * (q : ℝ)))) = 0 := by
+      apply Finset.sum_eq_zero
+      intro k hk
+      rw [hcos k hk]
+      ring
+    have hpos := hmargin q hq_mem
+    rw [hzero] at hpos
+    exact (lt_irrefl 0) hpos
+  · intro hcop d hd
+    have hdpos : 0 < d := by
+      have hd1 : 1 ≤ d := (Finset.mem_Icc.mp hd).1
+      omega
+    have hdlt : d < p := by
+      have hd2 : d ≤ p - 1 := (Finset.mem_Icc.mp hd).2
+      omega
+    obtain ⟨k, hk, hndvd⟩ :=
+      Tier3.exists_not_dvd_mul_of_jointGcd_eq_one p K hcop
+        (d := d) hdpos hdlt
+    have hD : (d : ℤ) ≡ (d : ℤ) [ZMOD p] := Int.ModEq.refl _
+    have hcos : Real.cos (freqAngle p k * (d : ℝ)) < 1 :=
+      Tier3.cos_freqAngle_lt_one_of_not_dvd p k (d : ℤ) d hD hndvd
+    have hterm : 0 < w k * (1 - Real.cos (freqAngle p k * (d : ℝ))) :=
+      mul_pos (hw k hk) (by linarith)
+    have hnonneg : ∀ j ∈ K,
+        0 ≤ w j * (1 - Real.cos (freqAngle p j * (d : ℝ))) := by
+      intro j hj
+      exact mul_nonneg (le_of_lt (hw j hj))
+        (sub_nonneg.mpr (Real.cos_le_one _))
+    have hsum :
+        w k * (1 - Real.cos (freqAngle p k * (d : ℝ))) ≤
+          ∑ j ∈ K, w j * (1 - Real.cos (freqAngle p j * (d : ℝ))) :=
+      Finset.single_le_sum (fun j hj => hnonneg j hj) hk
+    exact lt_of_lt_of_le hterm hsum
 
 /-- Predicate capturing a mixed-sign weight assignment over `K`: both strictly positive
     and strictly negative weights appear on `K`. -/

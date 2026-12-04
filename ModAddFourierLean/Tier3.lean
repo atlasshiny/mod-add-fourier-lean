@@ -51,7 +51,7 @@ lemma exists_not_dvd_mul_of_jointGcd_eq_one
 
 /-- If `D ≡ d (mod p)` and `p ∤ k * d`, then the phase `freqAngle p k * D` is
     not a full multiple of `2 * π`, so its cosine is strictly smaller than `1`. -/
-private lemma cos_freqAngle_lt_one_of_not_dvd
+lemma cos_freqAngle_lt_one_of_not_dvd
     (p k : ℕ) [Fact (0 < p)] (D : ℤ) (d : ℕ)
     (hD : D ≡ (d : ℤ) [ZMOD p]) (hndvd : ¬ (p ∣ k * d)) :
     Real.cos (freqAngle p k * (D : ℝ)) < 1 := by
