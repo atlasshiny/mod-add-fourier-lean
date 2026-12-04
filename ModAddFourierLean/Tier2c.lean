@@ -1,3 +1,4 @@
+import Mathlib.Tactic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Data.ZMod.Basic

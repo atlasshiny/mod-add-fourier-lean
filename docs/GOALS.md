@@ -55,4 +55,4 @@ The project is organized into progressive tiers so that core algebraic/trigonome
 - [x] Complete Tier 2 bounded-perturbation margin proofs.
 - [x] Complete Tier 3 exact `iff` margin characterization, explicit $\gamma(p, K)$ formula/asymptotic, and worst-case leakage curves.
 - [x] Complete Tier 4 unequal and mixed-sign weight frequency-selection results.
-- [x] Synthesize findings, edge cases, and formalization insights into a concise technical write-up or workshop paper draft.
+- [x] Synthesize findings, edge cases, and formalization insights into a concise technical write-up or workshop paper draft. 

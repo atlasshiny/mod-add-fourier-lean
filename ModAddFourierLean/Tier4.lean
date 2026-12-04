@@ -1,3 +1,4 @@
+import Mathlib.Tactic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Data.ZMod.Basic
@@ -157,14 +158,14 @@ theorem exists_mixed_sign_counterexample :
 
 /-- A sufficient condition for retaining strict margin when negative weights occur only
 on **constant terms** (`p ∣ k`).  Such terms contribute `w k` to every candidate score,
-so they cancel in every gap regardless of the sign of `w k`; this is the only place
-negative weights are harmless.  On every informative (coprime) index the weight must be
+so they cancel in every gap regardless of the sign of `w k`. This sufficient condition does not
+assert that negative informative weights always destroy correctness.  On every informative (coprime) index the weight must be
 strictly positive, and at least one such index must be present.
 
 This deliberately does **not** cover negative weights on informative frequencies: the
 exact condition for arbitrary signed weights is
-`signedWeightedLogit_hasStrictMargin_iff`.  A structural (orbit-based) simplification of
-that condition remains open. -/
+`signedWeightedLogit_hasStrictMargin_iff`.  The orbit results below give a structural reduction for paired frequencies;
+the general condition remains a finite positivity check. -/
 def MixedSignAdmissible (p : ℕ) (K : Finset ℕ) (w : ℕ → ℝ) : Prop :=
   (∀ k ∈ K, p ∣ k ∨ (Nat.Coprime k p ∧ 0 < w k)) ∧
   (∃ k ∈ K, Nat.Coprime k p ∧ 0 < w k)
@@ -220,6 +221,112 @@ theorem signedWeightedLogit_hasStrictMargin_of_admissible
         ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) < 1 := by
       simpa using hcos
     nlinarith
+
+/-! ## Orbit structure of signed weights -/
+
+/-- Frequencies `k` and `p - k` give identical cosines at every integer offset, since
+    their phases are negatives modulo `2 * π`.  Thus only the orbit-aggregated weight
+    `w k + w (p - k)` matters when both distinct frequencies are active. -/
+lemma cos_freqAngle_compl (p k : ℕ) [Fact (0 < p)] (hk : k ≤ p) (D : ℤ) :
+    Real.cos (freqAngle p (p - k) * (D : ℝ)) =
+      Real.cos (freqAngle p k * (D : ℝ)) := by
+  have hp : (p : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : 0 < p).ne'
+  have hphase : freqAngle p (p - k) * (D : ℝ) =
+      -(freqAngle p k * (D : ℝ)) + ((D : ℤ) : ℝ) * (2 * Real.pi) := by
+    unfold freqAngle
+    rw [Nat.cast_sub hk]
+    field_simp [hp]
+    ring
+  rw [hphase, Real.cos_add_int_mul_two_pi, Real.cos_neg]
+
+/-- At a paired orbit `{k, p - k}`, the weighted cosine terms combine into a single
+    coefficient `w k + w (p - k)` multiplying the shared cosine.  This is the orbit
+    aggregation that underlies any structural simplification of the signed-weight
+    characterization. -/
+lemma weightedLogit_orbit_pair
+    (p : ℕ) [Fact (0 < p)] (w : ℕ → ℝ) (k : ℕ) (hk : k ≤ p) (D : ℤ) :
+    w k * Real.cos (freqAngle p k * (D : ℝ)) +
+      w (p - k) * Real.cos (freqAngle p (p - k) * (D : ℝ)) =
+    (w k + w (p - k)) * Real.cos (freqAngle p k * (D : ℝ)) := by
+  have hcos_eq : Real.cos (freqAngle p (p - k) * (D : ℝ)) =
+      Real.cos (freqAngle p k * (D : ℝ)) := by
+    exact cos_freqAngle_compl p k hk D
+  rw [hcos_eq]
+  ring
+
+/-- A genuine two-element active orbit reduces to a singleton with the aggregate
+weight. The distinctness hypothesis excludes self-paired residues (0 and p/2). -/
+lemma signedWeightedLogit_pair_eq_singleton
+    (p : ℕ) [Fact (0 < p)] (w : ℕ → ℝ) (k : ℕ)
+    (hk : k ≤ p) (hne : k ≠ p - k) (a b c : ZMod p) :
+    signedWeightedLogit p {k, p - k} w a b c =
+      signedWeightedLogit p {k} (fun _ => w k + w (p - k)) a b c := by
+  classical
+  simp only [signedWeightedLogit, ModAddFourierLean.Tier2.weightedLogit]
+  rw [Finset.sum_insert (by simpa using hne), Finset.sum_singleton,
+    Finset.sum_singleton]
+  have hcos := cos_freqAngle_compl p k hk
+    ((a.val : ℤ) + (b.val : ℤ) - (c.val : ℤ))
+  have hcos' :
+      Real.cos (freqAngle p (p - k) *
+        ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) =
+      Real.cos (freqAngle p k *
+        ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) := by
+    simpa only [Int.cast_sub, Int.cast_add, Int.cast_natCast] using hcos
+  rw [hcos']
+  ring
+
+/-- For a distinct coprime pair, strict correctness is equivalent to positivity
+of the aggregate weight, not positivity of each individual weight. -/
+theorem signedWeightedLogit_pair_hasStrictMargin_iff
+    (p : ℕ) [Fact (0 < p)] (w : ℕ → ℝ) (k : ℕ)
+    (hp : 2 ≤ p) (hk : k ≤ p) (hne : k ≠ p - k)
+    (hcop : Nat.Coprime k p) :
+    HasStrictMargin (signedWeightedLogit p {k, p - k} w) ↔
+      0 < w k + w (p - k) := by
+  have heq : signedWeightedLogit p {k, p - k} w =
+      signedWeightedLogit p {k} (fun _ => w k + w (p - k)) := by
+    funext a b c
+    exact signedWeightedLogit_pair_eq_singleton p w k hk hne a b c
+  rw [heq, signedWeightedLogit_hasStrictMargin_iff]
+  constructor
+  · intro h
+    have hmem : 1 ∈ Finset.Icc 1 (p - 1) := by
+      simp only [Finset.mem_Icc]
+      omega
+    have hgap := h 1 hmem
+    simp only [Finset.sum_singleton, Nat.cast_one, mul_one] at hgap
+    have hcos : Real.cos (freqAngle p k) < 1 := by
+      simpa using cos_freqAngle_lt_one p k (1 : ℤ) 1 (by rfl)
+        (by decide) (by omega) hcop
+    by_contra hnot
+    have hprod := mul_nonpos_of_nonpos_of_nonneg (le_of_not_gt hnot)
+      (le_of_lt (sub_pos.mpr hcos))
+    linarith
+  · intro hpos d hd
+    have hd1 := (Finset.mem_Icc.mp hd).1
+    have hd2 := (Finset.mem_Icc.mp hd).2
+    have hcos : Real.cos (freqAngle p k * (d : ℝ)) < 1 := by
+      simpa using cos_freqAngle_lt_one p k (d : ℤ) d (by rfl)
+        (by omega) (by omega) hcop
+    simpa only [Finset.sum_singleton] using mul_pos hpos (sub_pos.mpr hcos)
+
+/-- Negative informative weights can be harmless: the paired cosine coefficients
+2 and -1 aggregate to a positive coefficient on modulus 4. -/
+theorem informative_mixed_sign_hasStrictMargin :
+    HasMixedSigns ({1, 3} : Finset ℕ)
+      (fun k => if k = 1 then (2 : ℝ) else -1) ∧
+    HasStrictMargin (signedWeightedLogit 4 {1, 3}
+      (fun k => if k = 1 then (2 : ℝ) else -1)) := by
+  have : Fact (0 < 4) := ⟨by norm_num⟩
+  constructor
+  · constructor
+    · exact ⟨1, by simp, by norm_num⟩
+    · exact ⟨3, by simp, by norm_num⟩
+  · apply (signedWeightedLogit_pair_hasStrictMargin_iff 4
+      (fun k => if k = 1 then (2 : ℝ) else -1) 1
+      (by norm_num) (by norm_num) (by norm_num) (by decide)).mpr
+    norm_num
 
 end
 

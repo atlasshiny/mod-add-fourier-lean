@@ -1,3 +1,4 @@
+import Mathlib.Tactic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Data.ZMod.Basic
@@ -7,8 +8,10 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import ModAddFourierLean.Common
 import ModAddFourierLean.Tier1
+import ModAddFourierLean.Tier3
 
 open scoped BigOperators
+open ModAddFourierLean.Tier3
 
 namespace ModAddFourierLean.Tier2
 
@@ -141,6 +144,45 @@ theorem ablatedLogit_empty_not_hasStrictMargin
     simp [hv] at hvz
   have hzero := h 0 0 1 hc
   simp [ablatedLogit_empty] at hzero
+
+/-! ## Exact ablation margin -/
+
+/-- Since `ablatedLogit p S = fourierLogit p S`, the exact worst-case margin of the
+    ablated logit is `exactMargin p S`.  This complements the conservative `γ - 2 * |K \ S|`
+    bound (positive only if `γ > 2 * |K \ S|`) with an exact finite minimum that works for
+    any `S`, including singletons where `γ ≈ 2 * π^2 / p^2`.  The bound is sharp:
+    no larger uniform margin can be guaranteed. -/
+theorem ablatedLogit_hasMarginAtLeast_exactMargin
+    (p : ℕ) [Fact (0 < p)] (S : Finset ℕ) :
+    HasMarginAtLeast (ablatedLogit p S) (exactMargin p S) := by
+  exact fourierLogit_hasMarginAtLeast_exactMargin p S
+
+/-- Sharpness of the exact ablation margin: for `p ≥ 2`, no `γ > exactMargin p S`
+    can be a uniform margin for `ablatedLogit p S`. -/
+theorem ablatedLogit_exactMargin_sharp
+    (p : ℕ) [Fact (0 < p)] (S : Finset ℕ) (hp : 2 ≤ p) {γ : ℝ}
+    (hγ : exactMargin p S < γ) :
+    ¬ HasMarginAtLeast (ablatedLogit p S) γ := by
+  exact not_hasMarginAtLeast_of_lt_exactMargin p S hp hγ
+
+/-- Clean ablation is strictly correct exactly when the surviving indices jointly
+separate residues. No nonemptiness or individual coprimality assumption is needed. -/
+theorem ablatedLogit_hasStrictMargin_iff_jointGcd_eq_one
+    (p : ℕ) [Fact (0 < p)] (S : Finset ℕ) :
+    HasStrictMargin (ablatedLogit p S) ↔ jointGcd p S = 1 := by
+  exact fourierLogit_hasStrictMargin_iff_jointGcd_eq_one p S
+
+/-- For p ≥ 2, the exact finite minimum characterizes every uniform margin. -/
+theorem ablatedLogit_hasMarginAtLeast_iff
+    (p : ℕ) [Fact (0 < p)] (S : Finset ℕ) (hp : 2 ≤ p) (γ : ℝ) :
+    HasMarginAtLeast (ablatedLogit p S) γ ↔ γ ≤ exactMargin p S := by
+  constructor
+  · intro h
+    by_contra hnot
+    exact ablatedLogit_exactMargin_sharp p S hp (lt_of_not_ge hnot) h
+  · intro h a b c hc
+    have hgap := ablatedLogit_hasMarginAtLeast_exactMargin p S a b c hc
+    linarith
 
 end
 
