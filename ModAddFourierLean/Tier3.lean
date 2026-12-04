@@ -1,5 +1,7 @@
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Analysis.Complex.Trigonometric
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
@@ -72,21 +74,6 @@ private lemma cos_freqAngle_lt_one_of_not_dvd
     rw [← hcast] at hdvdZ
     exact_mod_cast hdvdZ
   exact hndvd hdvd
-
-/-- If an integer is congruent to `0` modulo `p`, then the corresponding Fourier phase
-    is a full multiple of `2 * π`, so its cosine is `1`. -/
-private lemma cos_freqAngle_mul_eq_one (p k : ℕ) [Fact (0 < p)] (D : ℤ)
-    (hD : D ≡ 0 [ZMOD p]) :
-    Real.cos (freqAngle p k * (D : ℝ)) = 1 := by
-  have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
-  obtain ⟨m, hm⟩ := Int.modEq_zero_iff_dvd.mp hD
-  have hp : (p : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : 0 < p).ne'
-  have hphase : freqAngle p k * (D : ℝ) = ((k : ℤ) * m : ℤ) * (2 * Real.pi) := by
-    rw [hm]
-    unfold freqAngle
-    push_cast
-    field_simp [hp]
-  rw [hphase, Real.cos_int_mul_two_pi]
 
 /-- Helper: if `jointGcd p K ≠ 1` with `0 < p` and `K.Nonempty`, then strict margin
     fails by choosing a nontrivial divisor `g > 1` of `p` and every `k ∈ K`,
@@ -287,14 +274,134 @@ theorem exactMargin_singleton_one (p : ℕ) (hp : 2 ≤ p) :
     simpa [marginLossForOffset] using
       sub_le_sub_left (cos_freqAngle_one_le p d hp hd1 hd2) 1
 
-/-- Asymptotic upper bound / approximation witness for `1 - cos(2 * π / p)`
-    against `2 * π^2 / p^2` (or formal Taylor/bound lemma once `p` is large enough). -/
-theorem one_sub_cos_two_pi_div_p_asymptotic_bound
-    (p : ℕ) (_hp : 2 ≤ p) :
-    -- Replace or pair with your exact `Real.cos` bound lemma as desired.
-    0 ≤ 1 - Real.cos (2 * Real.pi / (p : ℝ)) := by
-  have hcos : Real.cos (2 * Real.pi / (p : ℝ)) ≤ 1 := Real.cos_le_one _
+/-- The clean score gap at a wrong candidate equals the per-offset margin loss. -/
+lemma fourierLogit_gap_eq_marginLoss
+    (p : ℕ) [Fact (0 < p)] (K : Finset ℕ) (a b c : ZMod p) :
+    fourierLogit p K a b (a + b) - fourierLogit p K a b c =
+      marginLossForOffset p K ((a + b - c).val) := by
+  have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
+  rw [fourierLogit_eq_sum_cos_sub p K a b (a + b),
+    fourierLogit_eq_sum_cos_sub p K a b c]
+  have htrue : ∀ k ∈ K,
+      Real.cos (freqAngle p k *
+        ((a.val : ℝ) + (b.val : ℝ) - ((a + b).val : ℝ))) = 1 := by
+    intro k _
+    have hD : ((a.val : ℤ) + (b.val : ℤ) - ((a + b).val : ℤ)) ≡ 0 [ZMOD p] := by
+      apply (ZMod.intCast_eq_intCast_iff _ 0 p).mp
+      simp
+    simpa using cos_freqAngle_mul_eq_one p k _ hD
+  rw [Finset.sum_congr rfl htrue, ← Finset.sum_sub_distrib]
+  unfold marginLossForOffset
+  refine Finset.sum_congr rfl ?_
+  intro k _
+  have hD : ((a.val : ℤ) + (b.val : ℤ) - (c.val : ℤ)) ≡
+      ((a + b - c).val : ℤ) [ZMOD p] := by
+    apply (ZMod.intCast_eq_intCast_iff _ _ p).mp
+    simp
+  have hcos : Real.cos (freqAngle p k * ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) =
+      Real.cos (freqAngle p k * ((a + b - c).val : ℝ)) := by
+    simpa using cos_freqAngle_eq_of_modEq p k hD
+  rw [hcos]
+
+/-- The explicit margin `exactMargin p K` is achieved: it is a valid uniform margin
+for the clean Fourier logit. -/
+theorem fourierLogit_hasMarginAtLeast_exactMargin
+    (p : ℕ) [Fact (0 < p)] (K : Finset ℕ) :
+    HasMarginAtLeast (fourierLogit p K) (exactMargin p K) := by
+  have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
+  have hp0 : 0 < p := Fact.out
+  intro a b c hc
+  by_cases hp : 2 ≤ p
+  · have hr0 : (a + b - c).val ≠ 0 := by
+      intro hr
+      have hzero : a + b - c = 0 := (ZMod.val_eq_zero (a + b - c)).mp hr
+      exact hc (sub_eq_zero.mp hzero).symm
+    have hrp : (a + b - c).val < p := ZMod.val_lt _
+    have hd1 : 1 ≤ (a + b - c).val := Nat.succ_le_of_lt (Nat.pos_of_ne_zero hr0)
+    have hd2 : (a + b - c).val ≤ p - 1 := by omega
+    have hmem : marginLossForOffset p K ((a + b - c).val) ∈
+        (Finset.Icc 1 (p - 1)).image (marginLossForOffset p K) :=
+      Finset.mem_image.mpr ⟨_, Finset.mem_Icc.mpr ⟨hd1, hd2⟩, rfl⟩
+    have hmin : exactMargin p K ≤ marginLossForOffset p K ((a + b - c).val) := by
+      unfold exactMargin
+      rw [dite_eq_left hp]
+      exact Finset.min'_le _ _ hmem
+    have hgap := fourierLogit_gap_eq_marginLoss p K a b c
+    linarith
+  · have hp1 : p = 1 := by omega
+    have : Subsingleton (ZMod p) := (ZMod.subsingleton_iff).mpr hp1
+    exact absurd (Subsingleton.elim c (a + b)) hc
+
+/-- The explicit margin `exactMargin p K` is sharp for `2 ≤ p`: no larger uniform
+margin can be guaranteed. -/
+theorem not_hasMarginAtLeast_of_lt_exactMargin
+    (p : ℕ) [Fact (0 < p)] (K : Finset ℕ) (hp : 2 ≤ p) {γ : ℝ}
+    (hγ : exactMargin p K < γ) :
+    ¬ HasMarginAtLeast (fourierLogit p K) γ := by
+  have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
+  have hp0 : 0 < p := Fact.out
+  intro hmargin
+  let S := (Finset.Icc 1 (p - 1)).image (marginLossForOffset p K)
+  have hS : S.Nonempty := by
+    refine Finset.Nonempty.image ?_ _
+    exact ⟨1, Finset.mem_Icc.mpr ⟨le_rfl, by omega⟩⟩
+  have hmem : exactMargin p K ∈ S := by
+    unfold exactMargin
+    rw [dite_eq_left hp]
+    exact Finset.min'_mem _ _
+  obtain ⟨d, hd, hdeq⟩ := Finset.mem_image.mp hmem
+  have hd1 : 1 ≤ d := (Finset.mem_Icc.mp hd).1
+  have hd2 : d ≤ p - 1 := (Finset.mem_Icc.mp hd).2
+  have hdpos : 0 < d := by omega
+  have hdlt : d < p := by omega
+  let a : ZMod p := (d : ZMod p)
+  let b : ZMod p := 0
+  let c : ZMod p := 0
+  have hc : c ≠ a + b := by
+    intro h
+    have hzero : (d : ZMod p) = 0 := by
+      simpa [a, b, c] using h.symm
+    have hdvd : p ∣ d := (ZMod.natCast_eq_zero_iff d p).mp hzero
+    have hle : p ≤ d := Nat.le_of_dvd hdpos hdvd
+    omega
+  have hgap := fourierLogit_gap_eq_marginLoss p K a b c
+  have hval : (a + b - c).val = d := by
+    simp [a, b, c, ZMod.val_natCast_of_lt hdlt]
+  rw [hval] at hgap
+  have hcycle : γ ≤ exactMargin p K := by
+    have h := hmargin a b c hc
+    linarith
   linarith
+
+/-- Two-sided quadratic control of the worst-case singleton margin:
+`1 - cos(2π/p)` lies between `8/p²` and `2π²/p²` for `p ≥ 2`.  In particular the
+margin is `Θ(1/p²)` with explicit constants. -/
+theorem one_sub_cos_two_pi_div_p_asymptotic_bound
+    (p : ℕ) (hp : 2 ≤ p) :
+    8 / (p : ℝ) ^ 2 ≤ 1 - Real.cos (2 * Real.pi / (p : ℝ)) ∧
+    1 - Real.cos (2 * Real.pi / (p : ℝ)) ≤ 2 * Real.pi ^ 2 / (p : ℝ) ^ 2 := by
+  have hp0 : (0 : ℝ) < (p : ℝ) := by exact_mod_cast (by omega : 0 < p)
+  have hpne : (p : ℝ) ≠ 0 := ne_of_gt hp0
+  set x : ℝ := 2 * Real.pi / (p : ℝ) with hx
+  have hx_nonneg : 0 ≤ x := by
+    rw [hx]
+    positivity
+  have hx_abs : |x| ≤ Real.pi := by
+    rw [abs_of_nonneg hx_nonneg, hx, div_le_iff₀ hp0]
+    have hpR : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast hp
+    nlinarith [Real.pi_pos]
+  constructor
+  · have hchord := Real.cos_le_one_sub_mul_cos_sq (x := x) hx_abs
+    have hconst : (2 / Real.pi ^ 2) * x ^ 2 = 8 / (p : ℝ) ^ 2 := by
+      rw [hx]
+      field_simp [hpne, Real.pi_ne_zero]
+      ring
+    linarith
+  · have hquad := Real.one_sub_sq_div_two_le_cos (x := x)
+    have hconst : x ^ 2 / 2 = 2 * Real.pi ^ 2 / (p : ℝ) ^ 2 := by
+      rw [hx]
+      field_simp [hpne]
+    linarith
 
 end
 
@@ -331,5 +438,204 @@ theorem strictMargin_of_lt_criticalLeakageAmplitude
     (abs_le.mp (herr_bound a b c)).2
   unfold PerturbedLogit
   linarith
+
+/-! ## Exact leakage robustness -/
+
+/-- Pointwise trigonometric envelope: shifting the phase by `θ` changes the cosine by at
+most `2 * |sin (θ / 2)|`.  This is the exact worst case of a single leakage tone. -/
+lemma abs_cos_add_sub_cos_le (θ φ : ℝ) :
+    |Real.cos (θ + φ) - Real.cos φ| ≤ 2 * |Real.sin (θ / 2)| := by
+  rw [Real.cos_sub_cos]
+  have hφ : (θ + φ + φ) / 2 = θ / 2 + φ := by ring
+  have hθ : (θ + φ - φ) / 2 = θ / 2 := by ring
+  rw [hφ, hθ]
+  calc
+    |(-2 : ℝ) * Real.sin (θ / 2 + φ) * Real.sin (θ / 2)|
+        = 2 * |Real.sin (θ / 2 + φ)| * |Real.sin (θ / 2)| := by
+          rw [abs_mul, abs_mul]
+          norm_num [mul_assoc]
+    _ ≤ 2 * 1 * |Real.sin (θ / 2)| := by
+      gcongr
+      exact Real.abs_sin_le_one _
+    _ = 2 * |Real.sin (θ / 2)| := by ring
+
+/-- The envelope of `abs_cos_add_sub_cos_le` is attained by a suitable phase. -/
+lemma exists_cos_add_sub_cos_eq_two_abs_sin (θ : ℝ) :
+    ∃ φ, Real.cos (θ + φ) - Real.cos φ = 2 * |Real.sin (θ / 2)| := by
+  by_cases h : 0 ≤ Real.sin (θ / 2)
+  · refine ⟨-θ / 2 - Real.pi / 2, ?_⟩
+    rw [Real.cos_sub_cos]
+    have harg : (θ + (-θ / 2 - Real.pi / 2) + (-θ / 2 - Real.pi / 2)) / 2 =
+        -Real.pi / 2 := by ring
+    have hdiff : (θ + (-θ / 2 - Real.pi / 2) - (-θ / 2 - Real.pi / 2)) / 2 =
+        θ / 2 := by ring
+    rw [harg, hdiff]
+    have hpi : -Real.pi / 2 = -(Real.pi / 2) := by ring
+    rw [hpi, Real.sin_neg, Real.sin_pi_div_two, abs_of_nonneg h]
+    ring
+  · refine ⟨-θ / 2 + Real.pi / 2, ?_⟩
+    rw [Real.cos_sub_cos]
+    have harg : (θ + (-θ / 2 + Real.pi / 2) + (-θ / 2 + Real.pi / 2)) / 2 =
+        Real.pi / 2 := by ring
+    have hdiff : (θ + (-θ / 2 + Real.pi / 2) - (-θ / 2 + Real.pi / 2)) / 2 =
+        θ / 2 := by ring
+    rw [harg, hdiff, Real.sin_pi_div_two, abs_of_neg (by linarith)]
+    ring
+
+/-- Additive sinusoidal leakage at the leakage frequencies `M`, with amplitudes `α` and
+arbitrary phases `φ`.  It is a function of the candidate offset `a + b - c` only. -/
+noncomputable def leakageLogit (p : ℕ) (M : Finset ℕ) (α : ℝ) (φ : ℕ → ℝ)
+    (a b c : ZMod p) : ℝ :=
+  α * ∑ k ∈ M,
+    Real.cos (freqAngle p k * ((a + b - c).val : ℝ) + φ k)
+
+/-- At the true sum the leakage is the sum of the bare phase cosines. -/
+lemma leakageLogit_at_sum (p : ℕ) (M : Finset ℕ) (α : ℝ) (φ : ℕ → ℝ)
+    (a b : ZMod p) :
+    leakageLogit p M α φ a b (a + b) = α * ∑ k ∈ M, Real.cos (φ k) := by
+  unfold leakageLogit
+  simp
+
+/-- The leakage contribution to the score gap, before taking absolute values. -/
+lemma leakageLogit_gap_eq (p : ℕ) (M : Finset ℕ) (α : ℝ) (φ : ℕ → ℝ)
+    (a b c : ZMod p) :
+    leakageLogit p M α φ a b (a + b) - leakageLogit p M α φ a b c =
+      α * ∑ k ∈ M,
+        (Real.cos (φ k) -
+          Real.cos (freqAngle p k * ((a + b - c).val : ℝ) + φ k)) := by
+  rw [leakageLogit_at_sum]
+  unfold leakageLogit
+  rw [← mul_sub, ← Finset.sum_sub_distrib]
+
+/-- The absolute leakage gap is bounded by the exact per-tone envelope. -/
+lemma abs_leakageLogit_gap_le
+    (p : ℕ) [Fact (0 < p)] (M : Finset ℕ) (α : ℝ) (φ : ℕ → ℝ)
+    (a b c : ZMod p) :
+    |leakageLogit p M α φ a b (a + b) - leakageLogit p M α φ a b c| ≤
+      |α| * ∑ k ∈ M,
+        2 * |Real.sin (freqAngle p k * ((a + b - c).val : ℝ) / 2)| := by
+  rw [leakageLogit_gap_eq, abs_mul]
+  gcongr
+  calc
+    |∑ k ∈ M,
+        (Real.cos (φ k) -
+          Real.cos (freqAngle p k * ((a + b - c).val : ℝ) + φ k))|
+        ≤ ∑ k ∈ M,
+            |Real.cos (φ k) -
+              Real.cos (freqAngle p k * ((a + b - c).val : ℝ) + φ k)| :=
+          Finset.abs_sum_le_sum_abs _ _
+    _ ≤ ∑ k ∈ M,
+          2 * |Real.sin (freqAngle p k * ((a + b - c).val : ℝ) / 2)| := by
+        refine Finset.sum_le_sum ?_
+        intro k _
+        have h := abs_cos_add_sub_cos_le
+          (freqAngle p k * ((a + b - c).val : ℝ)) (φ k)
+        rwa [abs_sub_comm]
+
+/-- Exact leakage survival condition: the clean margin loss at every nonzero offset must
+exceed the sum of the exact per-tone leakage envelopes.  This is the sharp version of the
+robustness statement, replacing the triangle-inequality bound. -/
+theorem hasStrictMargin_of_exactLeakageBound
+    (p : ℕ) [Fact (0 < p)] (K M : Finset ℕ) (α : ℝ) (φ : ℕ → ℝ)
+    (hbound : ∀ d ∈ Finset.Icc 1 (p - 1),
+      |α| * ∑ k ∈ M, 2 * |Real.sin (freqAngle p k * (d : ℝ) / 2)|
+        < marginLossForOffset p K d) :
+    HasStrictMargin (PerturbedLogit (fourierLogit p K) (leakageLogit p M α φ)) := by
+  have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
+  intro a b c hc
+  have hd0 : (a + b - c).val ≠ 0 := by
+    intro hr
+    have hzero : a + b - c = 0 := (ZMod.val_eq_zero (a + b - c)).mp hr
+    exact hc (sub_eq_zero.mp hzero).symm
+  have hdp : (a + b - c).val < p := ZMod.val_lt _
+  have hd1 : 1 ≤ (a + b - c).val := Nat.succ_le_of_lt (Nat.pos_of_ne_zero hd0)
+  have hd2 : (a + b - c).val ≤ p - 1 := by omega
+  have hmem : (a + b - c).val ∈ Finset.Icc 1 (p - 1) :=
+    Finset.mem_Icc.mpr ⟨hd1, hd2⟩
+  have hb := hbound _ hmem
+  have hgap := fourierLogit_gap_eq_marginLoss p K a b c
+  have hleak := abs_leakageLogit_gap_le p M α φ a b c
+  have hΔ := abs_le.mp hleak
+  unfold PerturbedLogit
+  linarith
+
+/-- The exact envelope is at most the old triangle-inequality drop
+`worstCaseLeakageGapDrop`.  Thus the old threshold is a conservative corollary. -/
+lemma exactLeakageBound_le_worstCase
+    (p : ℕ) (M : Finset ℕ) (α : ℝ) (d : ℕ) :
+    |α| * ∑ k ∈ M, 2 * |Real.sin (freqAngle p k * (d : ℝ) / 2)|
+      ≤ worstCaseLeakageGapDrop M α := by
+  unfold worstCaseLeakageGapDrop
+  have h1 : ∑ k ∈ M, 2 * |Real.sin (freqAngle p k * (d : ℝ) / 2)|
+      ≤ ∑ _k ∈ M, (2 : ℝ) := by
+    refine Finset.sum_le_sum ?_
+    intro k _
+    have h := Real.abs_sin_le_one (freqAngle p k * (d : ℝ) / 2)
+    nlinarith
+  have h2 : (∑ _k ∈ M, (2 : ℝ)) = 2 * (M.card : ℝ) := by
+    simp [Finset.sum_const, mul_comm]
+  calc
+    |α| * ∑ k ∈ M, 2 * |Real.sin (freqAngle p k * (d : ℝ) / 2)|
+        ≤ |α| * (2 * (M.card : ℝ)) := by
+          exact mul_le_mul_of_nonneg_left (h1.trans h2.le) (abs_nonneg α)
+    _ = 2 * |α| * (M.card : ℝ) := by ring
+
+/-- On the `p = 4` instance the old triangle bound is actually attained.  With
+`K = {1}`, `exactMargin = 1`; with leakage set `M = {2}` the critical amplitude is `1/2`.
+At exactly that amplitude and with the worst phase, the perturbed logit is no longer
+strictly correct.  Hence `criticalLeakageAmplitude` cannot be increased in general. -/
+theorem criticalLeakageAmplitude_tight :
+    ∃ φ : ℕ → ℝ,
+      criticalLeakageAmplitude (exactMargin 4 ({1} : Finset ℕ)) ({2} : Finset ℕ) = 1 / 2 ∧
+      ¬ HasStrictMargin
+        (PerturbedLogit (fourierLogit 4 ({1} : Finset ℕ))
+          (leakageLogit 4 ({2} : Finset ℕ) (1 / 2) φ)) := by
+  refine ⟨fun _ => Real.pi, ?_, ?_⟩
+  · unfold criticalLeakageAmplitude
+    rw [exactMargin_singleton_one 4 (by norm_num)]
+    have hfreq : freqAngle 4 1 * (1 : ℝ) = Real.pi / 2 := by
+      unfold freqAngle
+      norm_num
+      ring
+    rw [hfreq, Real.cos_pi_div_two]
+    norm_num
+  · intro hstrict
+    have : Fact (0 < 4) := ⟨by norm_num⟩
+    have hc : (0 : ZMod 4) ≠ (1 : ZMod 4) + 0 := by decide
+    have hlt := hstrict 1 0 0 hc
+    have hbase : fourierLogit 4 ({1} : Finset ℕ) 1 0 (1 + 0) -
+        fourierLogit 4 ({1} : Finset ℕ) 1 0 0 = 1 := by
+      rw [fourierLogit_gap_eq_marginLoss]
+      have hval : (1 + 0 - 0 : ZMod 4).val = 1 := by decide
+      rw [hval]
+      unfold marginLossForOffset
+      rw [Finset.sum_singleton]
+      have hfreq : freqAngle 4 1 * ((1 : ℕ) : ℝ) = Real.pi / 2 := by
+        unfold freqAngle
+        norm_num
+        ring
+      rw [hfreq, Real.cos_pi_div_two]
+      norm_num
+    have hleak : leakageLogit 4 ({2} : Finset ℕ) (1 / 2) (fun _ => Real.pi) 1 0 (1 + 0) -
+        leakageLogit 4 ({2} : Finset ℕ) (1 / 2) (fun _ => Real.pi) 1 0 0 = -1 := by
+      rw [leakageLogit_gap_eq]
+      rw [Finset.sum_singleton]
+      have hfreq : freqAngle 4 2 = Real.pi := by
+        unfold freqAngle
+        norm_num
+        ring
+      have hval : (1 + 0 - 0 : ZMod 4).val = 1 := by decide
+      rw [hfreq, hval, Nat.cast_one]
+      have harg : Real.pi * 1 + Real.pi = 2 * Real.pi := by ring
+      rw [harg, Real.cos_two_pi, Real.cos_pi]
+      norm_num
+    simp only [PerturbedLogit] at hlt
+    have hb' : fourierLogit 4 ({1} : Finset ℕ) 1 0 (1 + 0) =
+        fourierLogit 4 ({1} : Finset ℕ) 1 0 0 + 1 := by linarith
+    have hl' : leakageLogit 4 ({2} : Finset ℕ) (1 / 2) (fun _ => Real.pi) 1 0 (1 + 0) =
+        leakageLogit 4 ({2} : Finset ℕ) (1 / 2) (fun _ => Real.pi) 1 0 0 - 1 := by
+      linarith
+    rw [hb', hl'] at hlt
+    norm_num at hlt
 
 end ModAddFourierLean.Tier3

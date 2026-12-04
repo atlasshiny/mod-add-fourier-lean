@@ -62,24 +62,103 @@ is strictly below `|K|`, the value at the true sum.
   `marginLossForOffset` on all of `[1, p-1]`.
 * `K.Nonempty` is genuinely needed: `jointGcd p ∅ = gcd p 0 = p`, and with no
   active frequencies both logits are `0`, so strict margin fails.
-* The current theorem `one_sub_cos_two_pi_div_p_asymptotic_bound` only proves
-  nonnegativity of `1 - cos(2π/p)`; it does **not** yet establish the advertised
-  `2π²/p²` asymptotic.  A genuine two-sided Taylor bound remains a TODO.
+* `0 ∈ K` is allowed.  Its `Finset.gcd` contribution is neutral (`gcd 0 a = a`),
+  so `jointGcd` is unchanged, and the frequency term is `cos 0 = 1` for every
+  offset; it therefore contributes the same constant to all candidate scores and
+  cancels from every gap.
+* `one_sub_cos_two_pi_div_p_asymptotic_bound` is now two-sided for `p ≥ 2`:
+  ```
+  8 / p^2  ≤  1 - cos(2π/p)  ≤  2 π^2 / p^2.
+  ```
+  The lower bound uses the chord bound
+  `Real.cos_le_one_sub_mul_cos_sq` at `x = 2π/p` (with `|x| ≤ π`), giving
+  `1 - cos x ≥ (2/π^2) x^2 = 8/p^2`.  The upper bound uses
+  `Real.one_sub_sq_div_two_le_cos`, i.e. `1 - cos x ≤ x^2/2 = 2π^2/p^2`.
+  Hence the singleton margin is `Θ(1/p^2)` with explicit constants; no
+  asymptotic gap remains.
 
-## Leakage / critical-amplitude theorem
+## The exact margin is achieved and sharp
 
-The later additions
-`worstCaseLeakageGapDrop`, `criticalLeakageAmplitude`, and
-`strictMargin_of_lt_criticalLeakageAmplitude` were also completed (the last one
-was the most recent `sorry`).
+`exactMargin p K` is no longer only a definition tied to `K = {1}`.  The
+periodicity bridge is
 
-Proof idea: for a wrong candidate `c` and the true sum `a + b`,
-`HasMarginAtLeast base γ` gives
-`base c + γ ≤ base (a+b)`.  The error bound gives
-`err (a+b) ≥ -α|M|` and `err c ≤ α|M|`.  Therefore the perturbed gap is at least
-`γ - 2α|M|`.  The hypothesis `α < γ/(2|M|)` gives `2α|M| < γ`, so the gap is
-strictly positive; `linarith` closes the goal.  The bound `2α|M|` is the quantity
-represented by `worstCaseLeakageGapDrop M α`.
+```
+fourierLogit_gap_eq_marginLoss :
+  fourierLogit p K a b (a+b) - fourierLogit p K a b c
+    = marginLossForOffset p K ((a+b-c).val).
+```
+
+This follows from `fourierLogit_eq_sum_cos_sub`, the true-sum identity
+`cos(freqAngle p k * 0) = 1`, and the fact that the cosine at offset `a+b-c`
+agrees with the cosine at its residue `(a+b-c).val` (both `Common` lemmas).
+
+Two consequences are now proved:
+
+* `fourierLogit_hasMarginAtLeast_exactMargin`:
+  `HasMarginAtLeast (fourierLogit p K) (exactMargin p K)`.  For `p ≥ 2` the
+  residue `d = (a+b-c).val` lies in `Icc 1 (p-1)` whenever `c ≠ a+b`, so the
+  minimum defining `exactMargin` is at most the actual gap.  The `p = 1` case is
+  vacuous because `ZMod 1` is a subsingleton.
+* `not_hasMarginAtLeast_of_lt_exactMargin`: if `γ > exactMargin p K` then
+  `¬ HasMarginAtLeast (fourierLogit p K) γ`.  Choose `d ∈ Icc 1 (p-1)`
+  attaining the minimum, set `a = d`, `b = c = 0`; then `(a+b-c).val = d`, so
+  the gap is exactly `exactMargin` and any uniform `γ` larger than it fails.
+
+Together these say the closed form `exactMargin p K` is the *best possible*
+uniform margin, not merely a lower bound.
+
+## Leakage / critical-amplitude theorems
+
+The older sufficient bound
+
+```
+worstCaseLeakageGapDrop M α = 2 |α| |M|,
+criticalLeakageAmplitude γ M = γ / (2 |M|),
+strictMargin_of_lt_criticalLeakageAmplitude :
+  α < criticalLeakageAmplitude γ M → HasStrictMargin (PerturbedLogit base err)
+```
+
+is retained, but it is now explicitly the conservative triangle-inequality
+corollary.  The sharp statement uses the exact single-tone envelope
+
+```
+lemma abs_cos_add_sub_cos_le (θ φ) :
+  |cos (θ + φ) - cos φ| ≤ 2 |sin (θ/2)|,
+lemma exists_cos_add_sub_cos_eq_two_abs_sin (θ) :
+  ∃ φ, cos (θ + φ) - cos φ = 2 |sin (θ/2)|.
+```
+
+The leakage model is `leakageLogit p M α φ`: an additive sum
+`α Σ_{k∈M} cos (freqAngle p k * offset + φ k)` depending only on the candidate
+offset.  The exact survival theorem is
+
+```
+hasStrictMargin_of_exactLeakageBound :
+  (∀ d ∈ Icc 1 (p-1),
+     |α| * Σ_{k∈M} 2 |sin (freqAngle p k * d / 2)| < marginLossForOffset p K d)
+  → HasStrictMargin (PerturbedLogit (fourierLogit p K) (leakageLogit p M α φ)).
+```
+
+The proof bounds the leakage gap by `abs_leakageLogit_gap_le`, which is the
+absolute-value version of the envelope summed over `M`.  The bound
+`exactLeakageBound_le_worstCase` shows this envelope is at most
+`worstCaseLeakageGapDrop M α`, so the old threshold follows.
+
+### Tightness of `criticalLeakageAmplitude`
+
+`criticalLeakageAmplitude_tight` shows the old threshold is sharp on the
+`p = 4` instance:
+
+* `K = {1}`, so `exactMargin 4 {1} = 1`;
+* `M = {2}`, so `criticalLeakageAmplitude 1 {2} = 1/2`;
+* with `α = 1/2` and phase `φ = π`, the perturbed logit is **not** strictly
+  correct (the true and wrong scores tie at offset `d = 1`).
+
+This is exactly the case where the triangle bound `2|α||M|` is attained: for
+`k = 2`, `freqAngle 4 2 = π`, so `2 |sin(π d / 2)| = 2` at `d = 1`, and the
+cosine can be pushed to both extremes simultaneously.  In general the triangle
+bound is not tight because distinct frequencies cannot all hit `±1` at the same
+offset; the exact envelope above is the correct replacement for (5).
 
 Compile issues found in the new block (fixed):
 
@@ -87,3 +166,11 @@ Compile issues found in the new block (fixed):
   `noncomputable section`, so it had to be marked `noncomputable def`.
 * there was an extra bare `end` before `end ModAddFourierLean.Tier3`, which Lean
   rejected because the remaining scope is the named namespace `Tier3`.
+* the first scratch attempt at `abs_cos_add_sub_cos_le` used `gcongr` without
+  discharging `|sin| ≤ 1`, and `Real.sin_neg` did not match `sin (-π/2)`
+  syntactically; both were fixed by an explicit `Real.abs_sin_le_one` and a
+  `ring` rewrite of `-π/2`.
+* in the tightness computation, `linarith` could not combine the base and
+  leakage gap equalities directly.  Rewriting each gap separately
+  (`fourierLogit ... (1+0) = fourierLogit ... 0 + 1` and similarly `-1` for the
+  leakage) and then `norm_num` closed the contradiction.
