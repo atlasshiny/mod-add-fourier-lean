@@ -6,6 +6,7 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import ModAddFourierLean.Common
 import ModAddFourierLean.Tier1
+import ModAddFourierLean.Tier2a
 
 open scoped BigOperators
 
@@ -13,116 +14,94 @@ namespace ModAddFourierLean.Tier4
 
 noncomputable section
 
-/-- Generalized weighted Fourier logit with arbitrary real weights `w : ℕ → ℝ`. -/
-def signedWeightedLogit (p : ℕ) (K : Finset ℕ) (w : ℕ → ℝ) (a b c : ZMod p) : ℝ :=
-  ∑ k ∈ K,
-    w k * Real.cos (freqAngle p k * ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ)))
-
-/-- Helper: if the offset `D` is divisible by `p`, every frequency term has cosine `1`. -/
-private lemma cos_freqAngle_mul_eq_one (p k : ℕ) [Fact (0 < p)] (D : ℤ)
-    (hD : D ≡ 0 [ZMOD p]) :
-    Real.cos (freqAngle p k * (D : ℝ)) = 1 := by
-  obtain ⟨m, hm⟩ := Int.modEq_zero_iff_dvd.mp hD
-  have hp : (p : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : 0 < p).ne'
-  have hphase : freqAngle p k * (D : ℝ) = ((k : ℤ) * m : ℤ) * (2 * Real.pi) := by
-    rw [hm]
-    unfold freqAngle
-    push_cast
-    field_simp [hp]
-  rw [hphase, Real.cos_int_mul_two_pi]
-
-/-- Helper: a frequency index divisible by `p` has phase an integer multiple of `2π`,
-    hence cosine identically `1` for every integer offset. -/
-private lemma cos_freqAngle_mul_eq_one_of_dvd (p k : ℕ) [Fact (0 < p)] (D : ℤ)
-    (hk : p ∣ k) :
-    Real.cos (freqAngle p k * (D : ℝ)) = 1 := by
-  obtain ⟨m, rfl⟩ := hk
-  have hp : (p : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : 0 < p).ne'
-  have hphase : freqAngle p (p * m) * (D : ℝ) =
-      (((m : ℤ) * D : ℤ) : ℝ) * (2 * Real.pi) := by
-    unfold freqAngle
-    push_cast
-    field_simp [hp]
-  rw [hphase, Real.cos_int_mul_two_pi]
-
-/-- Helper: for a frequency coprime to `p` and a nonzero offset, the cosine is strictly
-    less than `1` (otherwise the offset would have to be `0` modulo `p`). -/
-private lemma cos_freqAngle_lt_one_of_coprime (p k : ℕ) [Fact (0 < p)] (D : ℤ) (r : ℕ)
-    (hD : D ≡ (r : ℤ) [ZMOD p]) (hr0 : r ≠ 0) (hrp : r < p)
-    (hcop : Nat.Coprime k p) :
-    Real.cos (freqAngle p k * (D : ℝ)) < 1 := by
-  have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
-  refine lt_of_le_of_ne (Real.cos_le_one _) ?_
-  intro hcos
-  rw [Real.cos_eq_one_iff] at hcos
-  obtain ⟨n, hn⟩ := hcos
-  have hp : (p : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : 0 < p).ne'
-  have hEqR : (n : ℝ) * (p : ℝ) = (k : ℝ) * (D : ℝ) := by
-    unfold freqAngle at hn
-    field_simp [hp] at hn
-    nlinarith [Real.pi_pos]
-  have hEqZ : n * (p : ℤ) = (k : ℤ) * D := by
-    exact_mod_cast hEqR
-  have hcast : (k : ZMod p) * (D : ZMod p) = 0 := by
-    have h := congrArg (fun z : ℤ => (z : ZMod p)) hEqZ
-    push_cast at h
-    simpa using h.symm
-  have hunit : IsUnit (k : ZMod p) := (ZMod.isUnit_iff_coprime k p).mpr hcop
-  have hDzero : (D : ZMod p) = 0 := hunit.mul_right_eq_zero.mp hcast
-  have hrd : (D : ZMod p) = (r : ZMod p) := by
-    have h := (ZMod.intCast_eq_intCast_iff D (r : ℤ) p).mpr hD
-    simpa using h
-  have hrzero : (r : ZMod p) = 0 := by rw [← hrd, hDzero]
-  have hdvd : p ∣ r := (ZMod.natCast_eq_zero_iff r p).mp hrzero
-  have hle : p ≤ r := Nat.le_of_dvd (Nat.pos_of_ne_zero hr0) hdvd
-  omega
+/-- Generalized weighted Fourier logit with arbitrary real weights `w : ℕ → ℝ`.
+This is a thin alias for `Tier2.weightedLogit`; no separate implementation is maintained. -/
+abbrev signedWeightedLogit (p : ℕ) (K : Finset ℕ) (w : ℕ → ℝ)
+    (a b c : ZMod p) : ℝ :=
+  Tier2.weightedLogit p K w a b c
 
 /-- Unequal positive weights (`0 < w k` for all `k ∈ K`) preserve strict margin on a
-    nonempty coprime frequency set `K`. -/
+    nonempty coprime frequency set `K`.  This is exactly
+    `Tier2.weightedLogit_hasStrictMargin`, restated for the signed alias. -/
 theorem unequal_positive_weights_hasStrictMargin
     (p : ℕ) [Fact (0 < p)] (K : Finset ℕ) (w : ℕ → ℝ)
     (hK : K.Nonempty)
     (hpos : ∀ k ∈ K, 0 < w k)
     (hcop : ∀ k ∈ K, Nat.Coprime k p) :
     HasStrictMargin (signedWeightedLogit p K w) := by
-  intro a b c hc
+  simpa [signedWeightedLogit] using
+    Tier2.weightedLogit_hasStrictMargin p K w hK hpos hcop
+
+/-- The score gap of the weighted Fourier logit is exactly the weighted per-offset
+`1 - cos` loss.  This is the periodicity bridge used to characterize signed weights. -/
+lemma signedWeightedLogit_gap_eq_sum
+    (p : ℕ) [Fact (0 < p)] (K : Finset ℕ) (w : ℕ → ℝ)
+    (a b c : ZMod p) :
+    signedWeightedLogit p K w a b (a + b) - signedWeightedLogit p K w a b c =
+      ∑ k ∈ K, w k * (1 - Real.cos (freqAngle p k * ((a + b - c).val : ℝ))) := by
   have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
-  have htrue : signedWeightedLogit p K w a b (a + b) = ∑ k ∈ K, w k := by
-    unfold signedWeightedLogit
-    refine Finset.sum_congr rfl ?_
-    intro k hk
-    have hD : ((a.val : ℤ) + (b.val : ℤ) - ((a + b).val : ℤ)) ≡ 0 [ZMOD p] := by
-      apply (ZMod.intCast_eq_intCast_iff _ 0 p).mp
-      simp
-    have hcos : Real.cos (freqAngle p k *
-        ((a.val : ℝ) + (b.val : ℝ) - ((a + b).val : ℝ))) = 1 := by
-      have h := cos_freqAngle_mul_eq_one p k
-        ((a.val : ℤ) + (b.val : ℤ) - ((a + b).val : ℤ)) hD
-      simpa using h
-    rw [hcos, mul_one]
-  rw [htrue]
-  unfold signedWeightedLogit
-  have hr0 : (a + b - c).val ≠ 0 := by
-    intro hr
-    have hzero : a + b - c = 0 := (ZMod.val_eq_zero (a + b - c)).mp hr
-    exact hc (sub_eq_zero.mp hzero).symm
-  have hrp : (a + b - c).val < p := ZMod.val_lt _
+  rw [show signedWeightedLogit p K w a b (a + b) = ∑ k ∈ K, w k from
+    Tier2.weightedLogit_at_sum p K w a b]
+  simp only [signedWeightedLogit, ModAddFourierLean.Tier2.weightedLogit]
+  rw [← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl ?_
+  intro k _
   have hD : ((a.val : ℤ) + (b.val : ℤ) - (c.val : ℤ)) ≡
       ((a + b - c).val : ℤ) [ZMOD p] := by
     apply (ZMod.intCast_eq_intCast_iff _ _ p).mp
     simp
-  obtain ⟨k0, hk0⟩ := hK
-  refine Finset.sum_lt_sum (fun k hk => ?_) ⟨k0, hk0, ?_⟩
-  · have hcos : Real.cos (freqAngle p k * ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) ≤ 1 :=
-      Real.cos_le_one _
-    have hw := hpos k hk
-    nlinarith
-  · have hcos := cos_freqAngle_lt_one_of_coprime p k0
-      ((a.val : ℤ) + (b.val : ℤ) - (c.val : ℤ)) ((a + b - c).val) hD hr0 hrp (hcop k0 hk0)
-    have hw := hpos k0 hk0
-    have hcos' : Real.cos (freqAngle p k0 * ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) < 1 := by
-      simpa using hcos
-    nlinarith
+  have hcos : Real.cos (freqAngle p k *
+      ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) =
+      Real.cos (freqAngle p k * ((a + b - c).val : ℝ)) := by
+    simpa using cos_freqAngle_eq_of_modEq p k hD
+  rw [hcos]
+  ring
+
+/-- Exact characterization of strict margin for arbitrary (signed) weights: the logit is
+strictly correct iff every nonzero offset has strictly positive weighted `1 - cos` loss.
+This is the finite/orbit-level answer for signed weights; structural simplifications of
+the condition are a separate question. -/
+theorem signedWeightedLogit_hasStrictMargin_iff
+    (p : ℕ) [Fact (0 < p)] (K : Finset ℕ) (w : ℕ → ℝ) :
+    HasStrictMargin (signedWeightedLogit p K w) ↔
+      ∀ d ∈ Finset.Icc 1 (p - 1),
+        0 < ∑ k ∈ K, w k * (1 - Real.cos (freqAngle p k * (d : ℝ))) := by
+  constructor
+  · intro h d hd
+    have hd1 : 1 ≤ d := (Finset.mem_Icc.mp hd).1
+    have hd2 : d ≤ p - 1 := (Finset.mem_Icc.mp hd).2
+    have hdpos : 0 < d := by omega
+    have hdlt : d < p := by omega
+    let a : ZMod p := (d : ZMod p)
+    let b : ZMod p := 0
+    let c : ZMod p := 0
+    have hc : c ≠ a + b := by
+      intro hEq
+      have hzero : (d : ZMod p) = 0 := by
+        simpa [a, b, c] using hEq.symm
+      have hdvd : p ∣ d := (ZMod.natCast_eq_zero_iff d p).mp hzero
+      have hle : p ≤ d := Nat.le_of_dvd hdpos hdvd
+      omega
+    have hgap := signedWeightedLogit_gap_eq_sum p K w a b c
+    have hval : (a + b - c).val = d := by
+      simp [a, b, c, ZMod.val_natCast_of_lt hdlt]
+    rw [hval] at hgap
+    have hpos := h a b c hc
+    linarith
+  · intro h a b c hc
+    have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
+    have hr0 : (a + b - c).val ≠ 0 := by
+      intro hr
+      have hzero : a + b - c = 0 := (ZMod.val_eq_zero (a + b - c)).mp hr
+      exact hc (sub_eq_zero.mp hzero).symm
+    have hrp : (a + b - c).val < p := ZMod.val_lt _
+    have hd1 : 1 ≤ (a + b - c).val := Nat.succ_le_of_lt (Nat.pos_of_ne_zero hr0)
+    have hd2 : (a + b - c).val ≤ p - 1 := by omega
+    have hmem : (a + b - c).val ∈ Finset.Icc 1 (p - 1) :=
+      Finset.mem_Icc.mpr ⟨hd1, hd2⟩
+    have hpos := h _ hmem
+    have hgap := signedWeightedLogit_gap_eq_sum p K w a b c
+    linarith
 
 /-- Predicate capturing a mixed-sign weight assignment over `K`: both strictly positive
     and strictly negative weights appear on `K`. -/
@@ -135,7 +114,7 @@ def HasMixedSigns (K : Finset ℕ) (w : ℕ → ℝ) : Prop :=
 private lemma logit_four_eq_zero (a b c : ZMod 4) :
     signedWeightedLogit 4 ({1, 3} : Finset ℕ)
       (fun k => if k = 1 then (1 : ℝ) else -1) a b c = 0 := by
-  unfold signedWeightedLogit
+  simp only [signedWeightedLogit, ModAddFourierLean.Tier2.weightedLogit]
   rw [Finset.sum_insert (by decide : (1 : ℕ) ∉ ({3} : Finset ℕ)), Finset.sum_singleton]
   have hw3 : (if (3 : ℕ) = 1 then (1 : ℝ) else -1) = -1 := by norm_num
   simp only [ite_true, hw3]
@@ -176,10 +155,16 @@ theorem exists_mixed_sign_counterexample :
     rw [logit_four_eq_zero, logit_four_eq_zero] at h
     exact lt_irrefl (0 : ℝ) h
 
-/-- A sufficient condition for retaining strict margin with possibly mixed-sign weights:
-    indices that are not coprime to `p` must be multiples of `p` (then their cosine phase
-    is identically `1`), while every coprime index carries a strictly positive weight and
-    at least one such index exists. -/
+/-- A sufficient condition for retaining strict margin when negative weights occur only
+on **constant terms** (`p ∣ k`).  Such terms contribute `w k` to every candidate score,
+so they cancel in every gap regardless of the sign of `w k`; this is the only place
+negative weights are harmless.  On every informative (coprime) index the weight must be
+strictly positive, and at least one such index must be present.
+
+This deliberately does **not** cover negative weights on informative frequencies: the
+exact condition for arbitrary signed weights is
+`signedWeightedLogit_hasStrictMargin_iff`.  A structural (orbit-based) simplification of
+that condition remains open. -/
 def MixedSignAdmissible (p : ℕ) (K : Finset ℕ) (w : ℕ → ℝ) : Prop :=
   (∀ k ∈ K, p ∣ k ∨ (Nat.Coprime k p ∧ 0 < w k)) ∧
   (∃ k ∈ K, Nat.Coprime k p ∧ 0 < w k)
@@ -194,7 +179,7 @@ theorem signedWeightedLogit_hasStrictMargin_of_admissible
   intro a b c hc
   have : NeZero p := ⟨(Fact.out : 0 < p).ne'⟩
   have htrue : signedWeightedLogit p K w a b (a + b) = ∑ k ∈ K, w k := by
-    unfold signedWeightedLogit
+    simp only [signedWeightedLogit, ModAddFourierLean.Tier2.weightedLogit]
     refine Finset.sum_congr rfl ?_
     intro k hk
     have hD : ((a.val : ℤ) + (b.val : ℤ) - ((a + b).val : ℤ)) ≡ 0 [ZMOD p] := by
@@ -207,7 +192,7 @@ theorem signedWeightedLogit_hasStrictMargin_of_admissible
       simpa using h
     rw [hcos, mul_one]
   rw [htrue]
-  unfold signedWeightedLogit
+  simp only [signedWeightedLogit, ModAddFourierLean.Tier2.weightedLogit]
   have hr0 : (a + b - c).val ≠ 0 := by
     intro hr
     have hzero : a + b - c = 0 := (ZMod.val_eq_zero (a + b - c)).mp hr
@@ -229,7 +214,7 @@ theorem signedWeightedLogit_hasStrictMargin_of_admissible
     · have hcos : Real.cos (freqAngle p k *
           ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) ≤ 1 := Real.cos_le_one _
       nlinarith
-  · have hcos := cos_freqAngle_lt_one_of_coprime p k0
+  · have hcos := cos_freqAngle_lt_one p k0
       ((a.val : ℤ) + (b.val : ℤ) - (c.val : ℤ)) ((a + b - c).val) hD hr0 hrp hcop0
     have hcos' : Real.cos (freqAngle p k0 *
         ((a.val : ℝ) + (b.val : ℝ) - (c.val : ℝ))) < 1 := by
