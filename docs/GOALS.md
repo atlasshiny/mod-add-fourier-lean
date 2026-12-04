@@ -53,6 +53,6 @@ The project is organized into progressive tiers so that core algebraic/trigonome
 - [x] Add `scripts/check_axioms.lean` and a CI/build check to audit `#print axioms` and `sorry` usage.
 - [x] Complete Tier 1 proofs and record lessons learned on `ZMod` / `ℝ` coercions and `Mathlib` trig tactics.
 - [x] Complete Tier 2 bounded-perturbation margin proofs.
-- [ ] Complete Tier 3 exact `iff` margin characterization, explicit $\gamma(p, K)$ formula/asymptotic, and worst-case leakage curves.
-- [ ] Complete Tier 4 unequal and mixed-sign weight frequency-selection results.
+- [x] Complete Tier 3 exact `iff` margin characterization, explicit $\gamma(p, K)$ formula/asymptotic, and worst-case leakage curves.
+- [x] Complete Tier 4 unequal and mixed-sign weight frequency-selection results.
 - [x] Synthesize findings, edge cases, and formalization insights into a concise technical write-up or workshop paper draft.
